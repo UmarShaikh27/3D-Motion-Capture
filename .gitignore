@@ -1,0 +1,9 @@
+venv/
+src/
+output_excel/
+templates/
+template_traj/
+trajectory_plots/
+__pycache__/
+
+

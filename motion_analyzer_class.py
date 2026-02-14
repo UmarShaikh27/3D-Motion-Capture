@@ -207,17 +207,18 @@ class MotionAnalyzer:
         
         return self.template
     
-    def evaluate_motion(self, trajectory, distance_method='euclidean', verbose=True):
+    def evaluate_motion(self, trajectory, distance_method='euclidean', skip_alignment=False, verbose=True):
         """
         Evaluate a motion attempt against the template.
         
         Args:
             trajectory: numpy array (n_points, 3)
             distance_method: 'euclidean', 'frechet', or 'hausdorff'
+            skip_alignment: if True, compute distance directly without alignment transformation
             verbose: print detailed results
             
         Returns:
-            dict with score, distance, feedback, and aligned trajectory
+            dict with score, distance, feedback, and trajectory
         """
         if self.template is None:
             raise ValueError("No template available. Create or load template first.")
@@ -225,8 +226,12 @@ class MotionAnalyzer:
         # Resample and smooth
         traj_resampled = self.resample_trajectory(trajectory, smooth=True)
         
-        # Align to template
-        traj_aligned, disparity = self.align_trajectory(traj_resampled, self.template)
+        # Align to template or use resampled directly
+        if skip_alignment:
+            traj_aligned = traj_resampled
+            disparity = 0.0
+        else:
+            traj_aligned, disparity = self.align_trajectory(traj_resampled, self.template)
         
         # Compute distance
         distance = self.compute_distance(traj_aligned, self.template, method=distance_method)
@@ -369,6 +374,54 @@ class MotionAnalyzer:
             print(f"  → Smoothing window: {self.smoothing_window}")
             print(f"  → Mean training distance: {self.statistics['mean_distance']:.4f}")
             print(f"  → Std training distance: {self.statistics['std_distance']:.4f}\n")
+    
+    def load_template_from_excel(self, filepath, segment='Wrist_3D', side='Right', sheet_name=0, verbose=True):
+        """
+        Load template directly from Excel file.
+        
+        Args:
+            filepath: Path to Excel file
+            segment: Body segment (e.g., 'Wrist_3D')
+            side: 'Right' or 'Left'
+            sheet_name: Sheet index or name (default: 0 = All_Data)
+            verbose: Print load information
+        """
+        # Load trajectory from Excel
+        filepath = Path(filepath)
+        df = pd.read_excel(filepath, sheet_name=sheet_name)
+        
+        # Construct column names
+        x_col = f'{side}_{segment}_X'
+        y_col = f'{side}_{segment}_Y'
+        z_col = f'{side}_{segment}_Z'
+        
+        # Extract coordinates
+        x = df[x_col].values
+        y = df[y_col].values
+        z = df[z_col].values
+        
+        # Remove NaN values
+        valid_mask = ~(np.isnan(x) | np.isnan(y) | np.isnan(z))
+        self.template = np.column_stack([x[valid_mask], y[valid_mask], z[valid_mask]])
+        
+        if verbose:
+            print(f"✓ Template loaded from Excel: {filepath}")
+            print(f"  → Segment: {side} {segment}")
+            print(f"  → Points: {len(self.template)}")
+            print(f"  → Shape: {self.template.shape}")
+        
+        # Set default configuration
+        self.target_length = len(self.template)
+        self.smoothing_window = 5
+        self.training_distances = []
+        self.statistics = {
+            'mean_distance': 0.0,
+            'std_distance': 1.0
+        }
+        
+        if verbose:
+            print(f"  → Target length: {self.target_length}")
+            print(f"  → Smoothing window: {self.smoothing_window}\n")
 
 
 def load_trajectory_from_excel(filepath, sheet_name, segment='Wrist_3D', side='Right'):

@@ -22,8 +22,8 @@ ARM_TO_PLOT = "Right"
 
 # Set to a specific file path to use that file, or None to use the latest file
 # SPECIFIC_FILE = "output_excel/pose_2d_3d_coordinates_20260107_141054.xlsx"
+# SPECIFIC_FILE = r"C:\Users\Umar Shaikh\OneDrive - Habib University\SEM 7\Capstone\Real-time-3DposeTracking-Unity3D-UnityChan-master\Getposedata\templates\centroid_unity.xlsx"
 SPECIFIC_FILE = None
-
 # Save plots to file (set to True to save as PNG)
 SAVE_PLOTS = False
 # =======================================
@@ -123,38 +123,47 @@ def plot_arm_2d(df, arm):
 
 
 def plot_arm_3d(df, arm):
-    """Plot 3D trajectories for shoulder, elbow, and wrist of specified arm."""
-    fig = plt.figure(figsize=(15, 5))
+    """Plot 3D trajectories for shoulder, elbow, and wrist with all norms overlaid."""
+    fig = plt.figure(figsize=(18, 6))
     
     joints = ["Shoulder", "Elbow", "Wrist"]
-    colors = ['blue', 'orange', 'purple']
+    # Define styles for the different versions
+    versions = [
+        {"suffix": "", "label": "Original", "alpha": 0.8, "ls": "-"},
+        {"suffix": "Norm_", "label": "Norm", "alpha": 0.6, "ls": "--"},
+        {"suffix": "Norm2_", "label": "Norm FK", "alpha": 0.6, "ls": ":"}
+    ]
     
-    for i, (joint, color) in enumerate(zip(joints, colors)):
+    for i, joint in enumerate(joints):
         ax = fig.add_subplot(1, 3, i+1, projection='3d')
         joint_name = f"{arm}_{joint}"
-        
-        x_col = f"{joint_name}_3D_X"
-        y_col = f"{joint_name}_3D_Y"
-        z_col = f"{joint_name}_3D_Z"
-        
-        if x_col in df.columns and y_col in df.columns and z_col in df.columns:
-            x = df[x_col].values
-            y = df[y_col].values
-            z = df[z_col].values
-            
-            ax.plot(x, y, z, color=color, linewidth=1.5, alpha=0.7, label='Trajectory')
-            ax.scatter(x[0], y[0], z[0], c='green', s=150, marker='o', zorder=5, label='Start', edgecolors='darkgreen', linewidths=2)
-            ax.scatter(x[-1], y[-1], z[-1], c='red', s=150, marker='s', zorder=5, label='End', edgecolors='darkred', linewidths=2)
-            
-            ax.set_xlabel('X', fontsize=10)
-            ax.set_ylabel('Y', fontsize=10)
-            ax.set_zlabel('Z', fontsize=10)
-            ax.set_title(f'{arm} {joint}', fontsize=12)
-            ax.legend(loc='best')
-        else:
-            ax.set_title(f'{arm} {joint} - No Data', fontsize=12)
-    
-    plt.suptitle(f'{arm} Arm - 3D Trajectories', fontsize=14)
+        data_found = False
+
+        for v in versions:
+            x_col = f"{joint_name}_3D_{v['suffix']}X"
+            y_col = f"{joint_name}_3D_{v['suffix']}Y"
+            z_col = f"{joint_name}_3D_{v['suffix']}Z"
+
+            if {x_col, y_col, z_col}.issubset(df.columns):
+                x, y, z = df[x_col].values, df[y_col].values, df[z_col].values
+                
+                # Plot the line
+                ax.plot(x, y, z, label=v['label'], alpha=v['alpha'], linestyle=v['ls'], linewidth=2)
+                
+                # Plot Start/End markers only for the 'Original' to avoid clutter, 
+                # or for all if you prefer. Here I'll just do it for the first version found.
+                if not data_found:
+                    ax.scatter(x[0], y[0], z[0], c='green', s=100, marker='o', edgecolors='darkgreen', label='Start')
+                    ax.scatter(x[-1], y[-1], z[-1], c='red', s=100, marker='s', edgecolors='darkred', label='End')
+                    data_found = True
+
+        ax.set_title(f'{arm} {joint} - Comparison', fontsize=12)
+        ax.set_xlabel('X')
+        ax.set_ylabel('Y')
+        ax.set_zlabel('Z')
+        ax.legend(loc='best', fontsize='small')
+
+    plt.suptitle(f'{arm} Arm - Overlaid 3D Trajectories', fontsize=16)
     plt.tight_layout()
     return fig
 
@@ -272,44 +281,44 @@ def plot_all_joints_combined_3d(df, arm):
     return fig
 
 
-# def plot_all_joints_combined_3d_yz_swapped(df, arm):
-#     """Plot combined 3D trajectories but swap Y and Z axes (plot X,Z,Y)."""
-#     fig = plt.figure(figsize=(10, 8))
-#     ax = fig.add_subplot(111, projection='3d')
+def plot_all_joints_combined_3d_yz_swapped(df, arm):
+    """Plot combined 3D trajectories but swap Y and Z axes (plot X,Z,Y)."""
+    fig = plt.figure(figsize=(10, 8))
+    ax = fig.add_subplot(111, projection='3d')
 
-#     joints = ["Shoulder", "Elbow", "Wrist"]
-#     colors = ['blue', 'orange', 'purple']
+    joints = ["Shoulder", "Elbow", "Wrist"]
+    colors = ['blue', 'orange', 'purple']
 
-#     for joint, color in zip(joints, colors):
-#         joint_name = f"{arm}_{joint}"
-#         x_col = f"{joint_name}_3D_X"
-#         y_col = f"{joint_name}_3D_Y"
-#         z_col = f"{joint_name}_3D_Z"
+    for joint, color in zip(joints, colors):
+        joint_name = f"{arm}_{joint}"
+        x_col = f"{joint_name}_3D_X"
+        y_col = f"{joint_name}_3D_Y"
+        z_col = f"{joint_name}_3D_Z"
 
-#         if x_col in df.columns:
-#             x = df[x_col].values
-#             y = df[y_col].values
-#             z = df[z_col].values
+        if x_col in df.columns:
+            x = df[x_col].values
+            y = df[y_col].values
+            z = df[z_col].values
 
-#             # Plot with Y and Z swapped
-#             ax.plot(x, z, y, color=color, linewidth=1.5, alpha=0.7, label=joint)
-#             ax.scatter(x[-1], z[-1], y[-1], c=color, s=80, marker='o')
+            # Plot with Y and Z swapped
+            ax.plot(x, z, y, color=color, linewidth=1.5, alpha=0.7, label=joint)
+            ax.scatter(x[-1], z[-1], y[-1], c=color, s=80, marker='o')
 
-#     # Add start/end markers for wrist (swapped axes)
-#     wrist_x = df[f"{arm}_Wrist_3D_X"].values
-#     wrist_y = df[f"{arm}_Wrist_3D_Y"].values
-#     wrist_z = df[f"{arm}_Wrist_3D_Z"].values
-#     ax.scatter(wrist_x[0], wrist_z[0], wrist_y[0], c='green', s=150, marker='o', zorder=5, label='Start', edgecolors='darkgreen', linewidths=2)
-#     ax.scatter(wrist_x[-1], wrist_z[-1], wrist_y[-1], c='red', s=150, marker='s', zorder=5, label='End', edgecolors='darkred', linewidths=2)
+    # Add start/end markers for wrist (swapped axes)
+    wrist_x = df[f"{arm}_Wrist_3D_X"].values
+    wrist_y = df[f"{arm}_Wrist_3D_Y"].values
+    wrist_z = df[f"{arm}_Wrist_3D_Z"].values
+    ax.scatter(wrist_x[0], wrist_z[0], wrist_y[0], c='green', s=150, marker='o', zorder=5, label='Start', edgecolors='darkgreen', linewidths=2)
+    ax.scatter(wrist_x[-1], wrist_z[-1], wrist_y[-1], c='red', s=150, marker='s', zorder=5, label='End', edgecolors='darkred', linewidths=2)
 
-#     ax.set_xlabel('X', fontsize=12)
-#     ax.set_ylabel('Z (swapped)', fontsize=12)
-#     ax.set_zlabel('Y (swapped)', fontsize=12)
-#     ax.set_title(f'{arm} Arm - All Joints 3D (Y/Z swapped)', fontsize=14)
-#     ax.legend(loc='best')
+    ax.set_xlabel('X', fontsize=12)
+    ax.set_ylabel('Z (swapped)', fontsize=12)
+    ax.set_zlabel('Y (swapped)', fontsize=12)
+    ax.set_title(f'{arm} Arm - All Joints 3D (Y/Z swapped)', fontsize=14)
+    ax.legend(loc='best')
 
-#     plt.tight_layout()
-#     return fig
+    plt.tight_layout()
+    return fig
 
 
 def main():
@@ -333,28 +342,30 @@ def main():
     
     # Load data
     df = pd.read_excel(excel_file, sheet_name='All_Data')
+    # df = pd.read_excel(excel_file)
     print(f"Loaded {len(df)} data points")
     
     # Generate plots
     figures = []
     
     # 1. Individual joints 2D (side by side)
-    print(f"\nPlotting {ARM_TO_PLOT} arm 2D trajectories...")
-    fig_2d = plot_arm_2d(df, ARM_TO_PLOT)
-    figures.append((f'{ARM_TO_PLOT.lower()}_arm_2d.png', fig_2d))
+    # print(f"\nPlotting {ARM_TO_PLOT} arm 2D trajectories...")
+    # fig_2d = plot_arm_2d(df, ARM_TO_PLOT)
+    # figures.append((f'{ARM_TO_PLOT.lower()}_arm_2d.png', fig_2d))
     
     # 2. Individual joints 3D (side by side)
     print(f"Plotting {ARM_TO_PLOT} arm 3D trajectories...")
     fig_3d = plot_arm_3d(df, ARM_TO_PLOT)
     figures.append((f'{ARM_TO_PLOT.lower()}_arm_3d.png', fig_3d))
+
     # Also generate Y/Z-swapped version for comparison
-    fig_3d_swapped = plot_arm_3d_yz_swapped(df, ARM_TO_PLOT)
-    figures.append((f'{ARM_TO_PLOT.lower()}_arm_3d_yz_swapped.png', fig_3d_swapped))
+    # fig_3d_swapped = plot_arm_3d_yz_swapped(df, ARM_TO_PLOT)
+    # figures.append((f'{ARM_TO_PLOT.lower()}_arm_3d_yz_swapped.png', fig_3d_swapped))
 
     # 3. Combined 3D (all joints)
-    print(f"Plotting {ARM_TO_PLOT} arm combined 3D trajectories...")
-    fig_combined_3d = plot_all_joints_combined_3d(df, ARM_TO_PLOT)
-    figures.append((f'{ARM_TO_PLOT.lower()}_arm_3d_all.png', fig_combined_3d))
+    # print(f"Plotting {ARM_TO_PLOT} arm combined 3D trajectories...")
+    # fig_combined_3d = plot_all_joints_combined_3d(df, ARM_TO_PLOT)
+    # figures.append((f'{ARM_TO_PLOT.lower()}_arm_3d_all.png', fig_combined_3d))
     # Combined Y/Z-swapped plot
     # fig_combined_3d_swapped = plot_all_joints_combined_3d_yz_swapped(df, ARM_TO_PLOT)
     # figures.append((f'{ARM_TO_PLOT.lower()}_arm_3d_all_yz_swapped.png', fig_combined_3d_swapped))

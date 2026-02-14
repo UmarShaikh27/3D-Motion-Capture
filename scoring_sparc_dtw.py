@@ -26,13 +26,16 @@ def get_arm_side(filename):
 def extract_hand_data(file_path):
     """
     Reads 3D coordinate data from Excel file.
-    Supports both template files (X, Y, Z columns) and motion capture files (Side_Joint_3D_X/Y/Z columns).
+    Supports:
+    - New format: "All_Data" sheet with {Side}_Wrist_3D_X/Y/Z columns
+    - Legacy format: "3D_Coordinates", "Template" sheets with X, Y, Z columns
     """
     side = get_arm_side(os.path.basename(file_path))
+    side = "Right"
     df = None
     
-    # Try different sheets
-    for sheet_name in ["3D_Coordinates", "Template", None]:
+    # Try different sheets (All_Data first for new format)
+    for sheet_name in ["All_Data", "3D_Coordinates", "Template", None]:
         try:
             if sheet_name is None:
                 df = pd.read_excel(file_path)
@@ -53,7 +56,44 @@ def extract_hand_data(file_path):
     cols = [f"{side}_Wrist_3D_X", f"{side}_Wrist_3D_Y", f"{side}_Wrist_3D_Z"]
     for col in cols:
         if col not in df.columns:
-            raise KeyError(f"Column '{col}' not found in {file_path}.")
+            raise KeyError(f"Column '{col}' not found in {file_path}. Available columns: {list(df.columns)}")
+            
+    return df[cols].dropna().values
+
+def extract_hand_data_norm(file_path):
+    """
+    Reads 3D coordinate data from Excel file.
+    Supports:
+    - New format: "All_Data" sheet with {Side}_Wrist_3D_X/Y/Z columns
+    - Legacy format: "3D_Coordinates", "Template" sheets with X, Y, Z columns
+    """
+    side = get_arm_side(os.path.basename(file_path))
+    side = "Right"
+    df = None
+    
+    # Try different sheets (All_Data first for new format)
+    for sheet_name in ["All_Data", "3D_Coordinates", "Template", None]:
+        try:
+            if sheet_name is None:
+                df = pd.read_excel(file_path)
+            else:
+                df = pd.read_excel(file_path, sheet_name=sheet_name)
+            break
+        except Exception:
+            continue
+    
+    if df is None:
+        raise ValueError(f"Could not read Excel file: {file_path}")
+    
+    # Try template format first (X, Y, Z columns)
+    if 'X' in df.columns and 'Y' in df.columns and 'Z' in df.columns:
+        return df[['X', 'Y', 'Z']].dropna().values
+    
+    # Fall back to motion capture format (Side_Wrist_3D_X/Y/Z)
+    cols = [f"{side}_Wrist_3D_Norm_X", f"{side}_Wrist_3D_Norm_Y", f"{side}_Wrist_3D_Norm_Z"]
+    for col in cols:
+        if col not in df.columns:
+            raise KeyError(f"Column '{col}' not found in {file_path}. Available columns: {list(df.columns)}")
             
     return df[cols].dropna().values
 
@@ -157,11 +197,12 @@ def run_analysis(reference_path, patient_path, noise_lvl):
     Main entry point for comparing trajectories and calculating smoothness.
     """
     print(f"\n--- Loading Data ---")
-    ref_data = extract_hand_data(reference_path)
-    pat_data = extract_hand_data(patient_path)
+    # ref_data = extract_hand_data(reference_path)
+    ref_data = extract_hand_data_norm(reference_path)/1000
+    pat_data = extract_hand_data(patient_path)/1000
     
     if noise_lvl > 0:
-        print(f"Applying AWGN with std_dev: {noise_lvl}m")
+        print(f"Applying AWGN with std_dev: {noise_lvl*100:.1f}cm")
         pat_data = add_awgn(pat_data, std_dev=noise_lvl)
     
     # 1. Path Similarity (DTW)
@@ -191,14 +232,24 @@ def run_analysis(reference_path, patient_path, noise_lvl):
     return dtw_score, pat_smoothness
 
 if __name__ == "__main__":
-
-    reference_file = r"C:\Users\Umar Shaikh\OneDrive - Habib University\SEM 7\Capstone\Real-time-3DposeTracking-Unity3D-UnityChan-master\Getposedata\templates\motion_template_20260112_155352.xlsx"
     
-    # patient_file = "C:/Users/LOQ/Desktop/Uni Work/FYP/XSENS Dataset/Eight-Tracing Exercise/Ayesha/Right/Excel Files/Ayesha 8 (R)-002.xlsx"
-    patient_file = r"C:\Users\Umar Shaikh\OneDrive - Habib University\SEM 7\Capstone\Real-time-3DposeTracking-Unity3D-UnityChan-master\Getposedata\output_excel\pose_2d_3d_coordinates_20260108_133933.xlsx"
-    # patient_file = "C:/Users/LOQ/Desktop/Uni Work/FYP/XSENS Dataset/Eight-Tracing Exercise/Abeer/Left/Excel Files/Abeer 8 (L)-001.xlsx"
-    # patient_file = "C:/Users/LOQ/Desktop/Uni Work/FYP/XSENS Dataset/Eight-Tracing Exercise/Abeer/Left/Excel Files/Abeer 8 (L)-003.xlsx"
-        
-    noise_lvl = 0.0
+    # Hardcoded reference file (template)
+    reference_file = r'C:\Users\Umar Shaikh\OneDrive - Habib University\SEM 7\Capstone\Real-time-3DposeTracking-Unity3D-UnityChan-master\Getposedata\output_excel\pose_2d_3d_coordinates_20260212_230717.xlsx'
+    
+    # Get the latest file as patient attempt
+    output_dir = r"C:\Users\Umar Shaikh\OneDrive - Habib University\SEM 7\Capstone\Real-time-3DposeTracking-Unity3D-UnityChan-master\Getposedata\output_excel"
+    excel_files = [f for f in os.listdir(output_dir) if f.startswith('pose_2d_3d_') and f.endswith('.xlsx')]
+    
+    if not excel_files:
+        raise FileNotFoundError(f"No pose_2d_3d_*.xlsx files found in {output_dir}")
+    
+    # Get the latest file
+    sorted_files = sorted([os.path.join(output_dir, f) for f in excel_files], key=os.path.getmtime, reverse=True)
+    patient_file = sorted_files[0]  # Latest as patient attempt
+    
+    print(f"Reference (Template): {os.path.basename(reference_file)}")
+    print(f"Patient (Attempt):    {os.path.basename(patient_file)}")
+
+    noise_lvl = 0.02
     # Test with 2cm tremor noise
     run_analysis(reference_file, patient_file, noise_lvl)

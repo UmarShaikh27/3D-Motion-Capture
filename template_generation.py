@@ -5,8 +5,9 @@ Generate motion template from training data.
 Requires: motion_analyzer.py
 """
 
-from motion_analyzer import MotionAnalyzer, load_trajectory_from_excel
+from motion_analyzer_class import MotionAnalyzer, load_trajectory_from_excel
 from pathlib import Path
+from datetime import datetime
 
 
 # ========== CONFIGURATION ==========
@@ -41,6 +42,9 @@ SMOOTHING_WINDOW = 7     # Noise reduction (5, 7, 9, or 11)
 
 # Output filename (without extension)
 OUTPUT_FILENAME = 'wrist_motion_template'
+
+# Output folder for templates
+TEMPLATES_FOLDER = 'templates'
 
 # ===================================
 
@@ -92,17 +96,27 @@ def main():
     # Create template
     template = analyzer.create_template(training_trajectories, verbose=True)
     
+    # Create templates folder if it doesn't exist
+    templates_path = Path(TEMPLATES_FOLDER)
+    templates_path.mkdir(exist_ok=True)
+    
+    # Generate timestamped filename
+    timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S")
+    output_filename_with_timestamp = f"{OUTPUT_FILENAME}_{timestamp_str}"
+    output_filepath = templates_path / output_filename_with_timestamp
+    
     # Save template
-    print(f"Saving template as '{OUTPUT_FILENAME}'...\n")
-    analyzer.save_template(OUTPUT_FILENAME, verbose=True)
+    print(f"Saving template as '{output_filename_with_timestamp}'...\n")
+    analyzer.save_template(str(output_filepath), verbose=True)
     
     print("\n" + "="*60)
     print("FILES CREATED:")
     print("="*60)
-    print(f"1. {OUTPUT_FILENAME}.npy  - Template (NumPy format)")
-    print(f"2. {OUTPUT_FILENAME}.csv  - Template (CSV format, for Unity)")
-    print(f"3. {OUTPUT_FILENAME}.pkl  - Configuration (Python format)")
-    print(f"4. {OUTPUT_FILENAME}.json - Configuration (JSON format)")
+    print(f"1. {output_filename_with_timestamp}.npy  - Template (NumPy format)")
+    print(f"2. {output_filename_with_timestamp}.csv  - Template (CSV format, for Unity)")
+    print(f"3. {output_filename_with_timestamp}.pkl  - Configuration (Python format)")
+    print(f"4. {output_filename_with_timestamp}.json - Configuration (JSON format)")
+    print("\nLocation: templates/")
     print("="*60 + "\n")
     
     print("✓ Template generation complete!")
